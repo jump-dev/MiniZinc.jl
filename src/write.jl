@@ -105,16 +105,17 @@ function _to_string(
     f::MOI.ScalarAffineFunction;
     include_constant::Bool = false,
 )
-    ret = ""
+    io = IOBuffer()
     prefix = ""
     for t in f.terms
         name = _to_string(variables, t.variable)
-        ret *= "$(prefix)$(t.coefficient)*$name"
+        print(io, prefix, t.coefficient, "*", name)
         prefix = " + "
     end
     if include_constant
-        ret *= " + $(f.constant)"
+        print(io, " + ", f.constant)
     end
+    ret = String(take!(io))
     return isempty(ret) ? "0" : ret
 end
 
@@ -123,7 +124,7 @@ function _to_string(
     f::MOI.ScalarQuadraticFunction;
     include_constant::Bool = false,
 )
-    ret = ""
+    io = IOBuffer()
     prefix = ""
     for t in f.quadratic_terms
         name_1 = _to_string(variables, t.variable_1)
@@ -135,17 +136,18 @@ function _to_string(
                 coef = convert(Int, coef)
             end
         end
-        ret *= "$(prefix)$(coef)*$name_1*$name_2"
+        print(io, prefix, coef, "*", name_1, "*", name_2)
         prefix = " + "
     end
     for t in f.affine_terms
         name = _to_string(variables, t.variable)
-        ret *= "$(prefix)$(t.coefficient)*$name"
+        print(io, prefix, t.coefficient, "*", name)
         prefix = " + "
     end
     if include_constant
-        ret *= " + $(f.constant)"
+        print(io, " + ", f.constant)
     end
+    ret = String(take!(io))
     return isempty(ret) ? "0" : ret
 end
 
