@@ -1946,15 +1946,28 @@ function test_chuffed_objective_bound()
     return
 end
 
-function test_chuffed_time_limit_with_solution()
-    # Even weights and an odd capacity: Chuffed finds a packing quickly but
-    # cannot prove it optimal within the time limit.
+function _pigeonhole_model()
+    # Place as many of 11 pigeons in 10 holes as possible: Chuffed places 10
+    # quickly, but cannot prove that 11 do not fit within the time limit.
     model = MOI.Utilities.Model{Int}()
-    x, _ = MOI.add_constrained_variables(model, fill(MOI.ZeroOne(), 30))
-    f = MOI.ScalarAffineFunction(MOI.ScalarAffineTerm.(2:2:60, x), 0)
-    MOI.add_constraint(model, f, MOI.LessThan(451))
+    x, _ = MOI.add_constrained_variables(model, fill(MOI.ZeroOne(), 110))
+    in_hole = reshape(x, 11, 10)
+    for i in 1:11
+        f = MOI.ScalarAffineFunction(MOI.ScalarAffineTerm.(1, in_hole[i, :]), 0)
+        MOI.add_constraint(model, f, MOI.LessThan(1))
+    end
+    for j in 1:10
+        f = MOI.ScalarAffineFunction(MOI.ScalarAffineTerm.(1, in_hole[:, j]), 0)
+        MOI.add_constraint(model, f, MOI.LessThan(1))
+    end
+    f = MOI.ScalarAffineFunction(MOI.ScalarAffineTerm.(1, x), 0)
     MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
     MOI.set(model, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+    return model, x
+end
+
+function test_chuffed_time_limit_with_solution()
+    model, x = _pigeonhole_model()
     solver = MiniZinc.Optimizer{Int}("chuffed")
     MOI.set(solver, MOI.Silent(), true)
     MOI.set(solver, MOI.TimeLimitSec(), 1)
@@ -1966,7 +1979,7 @@ function test_chuffed_time_limit_with_solution()
     # the objective of each result matches its own solution
     for k in 1:MOI.get(solver, MOI.ResultCount())
         y = [MOI.get(solver, MOI.VariablePrimal(k), index_map[xi]) for xi in x]
-        @test MOI.get(solver, MOI.ObjectiveValue(k)) == sum((2:2:60) .* y)
+        @test MOI.get(solver, MOI.ObjectiveValue(k)) == sum(y)
     end
     return
 end
@@ -2028,15 +2041,9 @@ function test_chuffed_termination_status()
     @test MOI.get(solver, MOI.TerminationStatus()) == MOI.TIME_LIMIT
     @test MOI.get(solver, MOI.PrimalStatus()) == MOI.FEASIBLE_POINT
 
-    # knapsack with even weights and an odd capacity: a solution is found
-    # quickly, but optimality is not proven within the time limit, even with
-    # a solution limit
-    model = MOI.Utilities.Model{Int}()
-    x, _ = MOI.add_constrained_variables(model, fill(MOI.ZeroOne(), 30))
-    f = MOI.ScalarAffineFunction(MOI.ScalarAffineTerm.(2:2:60, x), 0)
-    MOI.add_constraint(model, f, MOI.LessThan(451))
-    MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
-    MOI.set(model, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+    # a solution is found quickly, but optimality is not proven within the
+    # time limit, even with a solution limit
+    model, _ = _pigeonhole_model()
     solver = MiniZinc.Optimizer{Int}("chuffed")
     MOI.set(solver, MOI.SolutionLimit(), 1)
     MOI.set(solver, MOI.TimeLimitSec(), 1)
